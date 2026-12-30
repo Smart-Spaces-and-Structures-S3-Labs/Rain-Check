@@ -1,0 +1,83 @@
+---
+import '@/styles/global.css';
+import RainCheckTool from '@/components/RainCheckTool.astro';
+import { faq, limits, method, rules, type Rich } from '@/data/rain-check';
+
+const parts = (r: Rich) => (typeof r === 'string' ? [r] : r);
+/** The privacy page is on the website only. */
+const link = (href: string) => (href === '/privacy/' ? 'https://s3spatial.com/privacy/' : href);
+---
+
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Rain Check</title>
+    <meta
+      name="description"
+      content="See where the rain goes on a building or a bridge, what stays wet, and what a fix would change."
+    />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main>
+      <header class="prose">
+        <h1>Rain Check</h1>
+        <p>
+          Where does the rain go, and what stays wet? Open a model or a scan, choose the rain and
+          the wind, and follow the water down roofs, walls, sills and decks. Then try a fix and
+          compare.
+        </p>
+      </header>
+      <RainCheckTool />
+      <section class="prose no-print">
+        <h2>How it works</h2>
+        {method.map((m) => (
+          <p>
+            <strong>{m.title}.</strong> {m.body}
+          </p>
+        ))}
+      </section>
+      <section class="prose">
+        <h2>What it assumes</h2>
+        <dl>
+          {rules.map((r) => (
+            <>
+              <dt>{r.term}</dt>
+              <dd>
+                {r.body}
+                <span class="source">
+                  {parts(r.source).map((x) =>
+                    typeof x === 'string' ? x : <a href={link(x.href)}>{x.label}</a>,
+                  )}
+                </span>
+              </dd>
+            </>
+          ))}
+        </dl>
+      </section>
+      <section class="prose">
+        <h2>What it can’t tell you</h2>
+        <ul>
+          {limits.map((l) => (
+            <li>{l}</li>
+          ))}
+        </ul>
+      </section>
+      <section class="prose no-print">
+        <h2>Questions</h2>
+        {faq.map((f) => (
+          <details id={f.id} open={f.open}>
+            <summary>{f.q}</summary>
+            <p>
+              {parts(f.a).map((x) =>
+                typeof x === 'string' ? x : <a href={link(x.href)}>{x.label}</a>,
+              )}
+            </p>
+          </details>
+        ))}
+      </section>
+    </main>
+  </body>
+</html>

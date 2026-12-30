@@ -1,0 +1,1224 @@
+---
+/** The rain tool: weather on the left, the 3D view, where the rain goes, then what stays wet. Logic: src/lib/rain-check/tool.ts. */
+import { around, ends, examples, rains, winds } from '@/data/rain-check';
+import { FILM } from '@/lib/rain-check/scale';
+import { ACCEPT } from '@/lib/spatial/types';
+
+/** Reading order of the compass: three rows of three, with the arrow in the middle. */
+const compass = [315, 0, 45, 270, null, 90, 225, 180, 135].map(
+  (from) => winds.find((w) => w.from === from) ?? null,
+);
+const sides = [
+  { id: 'wet', name: 'Windward' },
+  { id: 'dry', name: 'Leeward' },
+  { id: 'above', name: 'Above' },
+  { id: 'below', name: 'Below' },
+];
+const start = { rain: rains.indexOf(10), wind: 5, from: 225 };
+---
+
+<div class="rct" data-rain-check>
+  <div class="rct__top">
+    <p class="rct__title">
+      <strong data-rc="title">{examples[0].title}</strong>
+    </p>
+    <div class="rct__files">
+      <label class="btn btn--primary rct__file">
+        Open a building
+        <input class="visually-hidden" type="file" accept={ACCEPT} multiple data-rc="file" />
+      </label>
+    </div>
+    <div class="rct__examples no-print" role="group" aria-label="Examples">
+      <span class="label" aria-hidden="true">
+        Examples
+      </span>
+      {examples.map((e, i) => (
+        <button
+          class="rct__small"
+          type="button"
+          aria-pressed={String(i === 0) as 'true' | 'false'}
+          data-rc="example"
+          data-example={e.id}
+        >
+          {e.name}
+        </button>
+      ))}
+    </div>
+    <p class="caption rct__private">
+      Models as IFC, OBJ, STL, GLB or PLY, scans as LAS, LAZ or PLY. Also of a bridge. Your file
+      stays on your computer.
+    </p>
+  </div>
+
+  {examples.map((e, i) => (
+    <p class="caption rct__about" hidden={i > 0} data-rc="about" data-example={e.id}>
+      {(typeof e.about === 'string' ? [e.about] : e.about).map((x) =>
+        typeof x === 'string' ? x : <a href={x.href}>{x.label}</a>,
+      )}
+    </p>
+  ))}
+
+  <p class="rct__note rct__remarks" role="status" hidden data-rc="remarks"></p>
+  <div class="rct__fields rct__read no-print" hidden data-rc="read">
+    <label>
+      Unit of the file
+      <select data-rc="unit">
+        <option value="m">Metres</option>
+        <option value="cm">Centimetres</option>
+        <option value="mm">Millimetres</option>
+        <option value="in">Inches</option>
+        <option value="ft">Feet</option>
+      </select>
+    </label>
+    <label>
+      Which way is up
+      <select data-rc="up">
+        <option value="z">Z</option>
+        <option value="y">Y</option>
+      </select>
+    </label>
+  </div>
+  <label class="rct__inline rct__ground no-print" hidden data-rc="level">
+    Height of the ground in this file
+    <input type="number" step="0.05" data-rc="ground" />
+    <span>metres.</span>
+  </label>
+
+  <div class="rct__main">
+    <div class="rct__panel">
+      <section class="rct__weather no-print" aria-labelledby="rct-weather-title">
+        <h2 class="rct__h" id="rct-weather-title">
+          Weather
+        </h2>
+        <div
+          class="rct__presets rct__source"
+          role="group"
+          aria-label="Where the weather comes from"
+        >
+          <button
+            class="rct__small"
+            type="button"
+            aria-pressed="true"
+            data-rc="source"
+            data-source="hand"
+          >
+            Set by hand
+          </button>
+          <button
+            class="rct__small"
+            type="button"
+            aria-pressed="false"
+            data-rc="source"
+            data-source="records"
+          >
+            From records
+          </button>
+        </div>
+        <div class="rct__set" data-rc="by-hand">
+          <label class="rct__slider">
+            <span class="label">Rain</span>
+            <span class="rct__value" aria-hidden="true" data-rc="rain-text"></span>
+            <input type="range" min="0" max={rains.length - 1} value={start.rain} data-rc="rain" />
+          </label>
+          <label class="rct__slider">
+            <span class="label">Wind</span>
+            <span class="rct__value" aria-hidden="true" data-rc="wind-text"></span>
+            <input type="range" min="0" max="30" value={start.wind} data-rc="wind" />
+          </label>
+          <fieldset class="rct__from">
+            <legend class="label">Wind from</legend>
+            <div class="rct__compass">
+              {compass.map((w) =>
+                w ? (
+                  <label>
+                    <input
+                      type="radio"
+                      name="rct-from"
+                      value={w.from}
+                      checked={w.from === start.from}
+                      data-rc="from"
+                    />
+                    <span aria-hidden="true">{w.short}</span>
+                    <span class="visually-hidden">{w.name}</span>
+                  </label>
+                ) : (
+                  <svg viewBox="-20 -20 40 40" aria-hidden="true">
+                    <g data-rc="arrow">
+                      <path d="M0 -15V13M-6 6L0 13.5L6 6" />
+                    </g>
+                  </svg>
+                ),
+              )}
+            </div>
+          </fieldset>
+        </div>
+        <div class="rct__set" hidden data-rc="by-records">
+          <div class="rct__field">
+            <label for="rct-place">Where does it stand?</label>
+            <input
+              id="rct-place"
+              type="text"
+              list="rct-towns"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="rct-place-note"
+              data-rc="place"
+            />
+            <datalist id="rct-towns" data-rc="towns"></datalist>
+            <p class="caption" id="rct-place-note" data-rc="place-note">
+              A town, or coordinates such as 50.8, 6.1.
+            </p>
+          </div>
+          <div class="rct__field" data-rc="ask">
+            <button class="btn" type="button" aria-describedby="rct-get-note" data-rc="get">
+              Get rain and wind
+            </button>
+            <p class="caption" id="rct-get-note">
+              Loads about 6 MB from NASA’s public archive, which Amazon hosts. The request names an
+              area about 300 km across, not the place. Your model stays on your computer.
+            </p>
+          </div>
+          <p class="rct__note rct__wide" role="status" hidden data-rc="records-status"></p>
+          <div class="rct__records" hidden data-rc="records">
+            <div class="rct__fields">
+              <label>
+                Which rain
+                <select data-rc="which">
+                  <option value="year">Average year</option>
+                  <option value="wall">Hour with most rain on walls</option>
+                  <option value="roof">Hour with most rain on roofs</option>
+                  <option value="day">One day</option>
+                </select>
+              </label>
+              <label hidden data-rc="day-field">
+                Day
+                <input type="date" data-rc="day" />
+              </label>
+              <label>
+                What stands around it
+                <select data-rc="shelter">
+                  {around.map((a) => (
+                    <option value={a.left}>{a.name}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p data-rc="record-words"></p>
+            <p class="caption" data-rc="odd"></p>
+            <figure class="rct__rose">
+              <svg viewBox="0 0 120 120" role="img" aria-labelledby="rct-rose-text">
+                <circle cx="60" cy="60" r="44" />
+                {winds.map((w) => (
+                  <path class="rct__petal" data-rc="petal">
+                    <title>{w.name}</title>
+                  </path>
+                ))}
+                <g class="rct__blow" data-off data-rc="rose-arrow">
+                  <path d="M0 -44V-9M-6 -16L0 -8.5L6 -16" />
+                </g>
+                {[
+                  ['N', 60, 9],
+                  ['E', 111, 61],
+                  ['S', 60, 113],
+                  ['W', 9, 61],
+                ].map(([name, x, y]) => (
+                  <text x={x} y={y}>
+                    {name}
+                  </text>
+                ))}
+              </svg>
+              <figcaption class="caption" id="rct-rose-text" data-rc="rose-text"></figcaption>
+            </figure>
+            <p class="caption">
+              Records: <a href="https://power.larc.nasa.gov/">NASA POWER</a>, from the weather model
+              MERRA-2 (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
+            </p>
+          </div>
+        </div>
+        <label class="rct__inline">
+          North lies
+          <input type="number" min="-180" max="360" step="1" value="0" data-rc="north" />
+          <span>degrees clockwise from the model’s Y axis.</span>
+        </label>
+      </section>
+
+      <div class="rct__print-only" data-rc="print-image"></div>
+      <p class="rct__print-only" data-rc="print-weather"></p>
+
+      <section hidden aria-labelledby="rct-fixes-title" data-rc="fixes">
+        <h2 class="rct__h" id="rct-fixes-title" tabindex="-1" data-rc="fixes-title">
+          Your fixes
+        </h2>
+        <div
+          class="rct__presets rct__source no-print"
+          role="group"
+          aria-label="Show the model"
+          data-rc="states"
+        >
+          <button
+            class="rct__small"
+            type="button"
+            aria-pressed="true"
+            data-rc="state"
+            data-state="before"
+          >
+            Before
+          </button>
+          <button
+            class="rct__small"
+            type="button"
+            aria-pressed="false"
+            data-rc="state"
+            data-state="after"
+          >
+            With your fixes
+          </button>
+        </div>
+        <ul class="rct__list" role="list" data-rc="fix-list"></ul>
+        <p class="rct__note" hidden data-rc="fresh"></p>
+      </section>
+
+      <section aria-labelledby="rct-ends-title">
+        <h2 class="rct__h" id="rct-ends-title">
+          Where the rain goes
+        </h2>
+        <p class="muted rct__total" data-rc="total">
+          The answer appears when the check is done.
+        </p>
+        <dl class="rct__ends" data-rc="ends">
+          {ends.map((e) => (
+            <div data-rc="end" data-end={e.id} hidden={e.rare}>
+              <dt data-rc="end-name">{e.name}</dt>
+              <dd class="rct__share" data-rc="end-share">
+                –
+              </dd>
+              <dd class="rct__amount" data-rc="end-amount" />
+              <dd class="rct__track" aria-hidden="true">
+                <span class="rct__bar" data-rc="end-bar" />
+                <span class="rct__mark" data-rc="end-mark" />
+              </dd>
+              <dd class="rct__was" data-rc="end-was" />
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section aria-labelledby="rct-list-title">
+        <h2 class="rct__h" id="rct-list-title" tabindex="-1" data-rc="list-title">
+          What stays wet
+        </h2>
+        <p class="muted" data-rc="count"></p>
+        <p class="visually-hidden" role="status" data-rc="live"></p>
+        <ol class="rct__list" role="list" data-rc="list"></ol>
+        <button class="btn no-print" type="button" hidden data-rc="more">
+          Show all
+        </button>
+      </section>
+
+      <section class="no-print" aria-labelledby="rct-take-title">
+        <h2 class="rct__h" id="rct-take-title">
+          Take it with you
+        </h2>
+        <div class="rct__exports">
+          <button class="btn" type="button" disabled data-rc="export" data-what="places">
+            Places (CSV)
+          </button>
+          <button class="btn" type="button" disabled data-rc="export" data-what="parts">
+            All parts (CSV)
+          </button>
+          <button class="btn" type="button" disabled data-rc="export" data-what="bcf">
+            Issues for BIM tools (BCF)
+          </button>
+          <button class="btn" type="button" disabled data-rc="export" data-what="print">
+            Print a sheet
+          </button>
+        </div>
+      </section>
+
+      <details class="rct__fold" data-rc="part-list">
+        <summary>Part by part</summary>
+        <div class="rct__scroll" tabindex="0" role="region" aria-label="Part by part">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Part</th>
+                <th scope="col">Outer surface</th>
+                <th scope="col">Rain on it</th>
+                <th scope="col">Stays dry</th>
+              </tr>
+            </thead>
+            <tbody data-rc="parts"></tbody>
+          </table>
+        </div>
+        <p class="caption" data-rc="parts-count"></p>
+      </details>
+    </div>
+
+    <div class="rct__picture">
+      <div class="rct__screen">
+        <div class="rct__stage" data-rc="stage"></div>
+        <div class="rct__run no-print">
+          <p role="status" data-rc="status"></p>
+          <progress max="1" hidden aria-label="Progress" data-rc="progress"></progress>
+          <button class="rct__small rct__stop" type="button" hidden data-rc="stop">
+            Stop
+          </button>
+        </div>
+      </div>
+      <div class="rct__under">
+        <div class="rct__views no-print">
+          <div role="group" aria-label="Show" class="rct__presets">
+            <button
+              class="rct__small"
+              type="button"
+              aria-pressed="true"
+              data-rc="show"
+              data-what="water"
+            >
+              Running water
+            </button>
+            <button
+              class="rct__small"
+              type="button"
+              aria-pressed="false"
+              data-rc="show"
+              data-what="rain"
+            >
+              Rain on surfaces
+            </button>
+          </div>
+          <div role="group" aria-label="Look from" class="rct__presets">
+            {sides.map((v) => (
+              <button class="rct__small" type="button" data-rc="preset" data-view={v.id}>
+                {v.name}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div class="rct__key">
+          <p data-rc="key-title">Litres an hour over each metre of width:</p>
+          <ul role="list">
+            <li>
+              <span class="rct__swatch rct__swatch--0" aria-hidden="true"></span>
+              <span data-rc="key-0">dry or damp</span>
+            </li>
+            {FILM.map((_, i) => (
+              <li>
+                <span class={`rct__swatch rct__swatch--${i + 1}`} aria-hidden="true" />
+                <span data-rc={`key-${i + 1}`} />
+              </li>
+            ))}
+            <li>
+              <span class="rct__swatch rct__swatch--pool" aria-hidden="true"></span>
+              standing water
+            </li>
+            <li hidden data-rc="key-mine">
+              <span class="rct__swatch rct__swatch--mine" aria-hidden="true"></span>
+              your fixes
+            </li>
+          </ul>
+        </div>
+        <div class="rct__look" aria-live="polite" data-rc="look"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<noscript>
+  <p>The tool runs in your browser and needs JavaScript. How it works is explained below.</p>
+</noscript>
+
+<style>
+  .rct {
+    --rc-dry: light-dark(#dedcd4, #3a3f44);
+    --rc-1: light-dark(#93b3df, #365a92);
+    --rc-2: light-dark(#6d96d2, #4a77b9);
+    --rc-3: light-dark(#4878be, #6b98db);
+    --rc-4: light-dark(#2a5a9f, #93baf2);
+    --rc-pool: light-dark(#143b75, #c4dcfd);
+    --rc-ground: light-dark(#ebe7db, #23272a);
+    display: grid;
+    gap: var(--space-4);
+  }
+  @supports not (color: light-dark(#000, #fff)) {
+    .rct {
+      --rc-dry: #dedcd4;
+      --rc-1: #93b3df;
+      --rc-2: #6d96d2;
+      --rc-3: #4878be;
+      --rc-4: #2a5a9f;
+      --rc-pool: #143b75;
+      --rc-ground: #ebe7db;
+    }
+  }
+  .rct [hidden] {
+    display: none !important;
+  }
+
+  .rct__top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+  }
+  .rct__title {
+    flex: 1 1 14rem;
+    overflow-wrap: anywhere;
+  }
+  .rct__files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .rct__file {
+    position: relative;
+    cursor: pointer;
+  }
+  .rct__file:focus-within {
+    outline: 2px solid var(--c-signal);
+    outline-offset: 3px;
+  }
+  .rct__examples {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-1);
+  }
+  .rct :global(.rct__small[aria-pressed='true']) {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.35em;
+  }
+  .rct__about {
+    max-width: 48rem;
+  }
+  .rct__private {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  /*
+   * On a small screen the picture stays at the top while the page scrolls under it, so that a slider or a row of the
+   * list can be seen at work. On a wide one it stays beside the panel.
+   */
+  .rct__main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .rct__panel {
+    display: grid;
+    align-content: start;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+  .rct__panel > * {
+    min-width: 0;
+  }
+  .rct__weather {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .rct__weather .rct__h {
+    margin: 0;
+  }
+  .rct__source {
+    margin: calc(-1 * var(--space-2)) -0.7rem 0;
+  }
+  .rct__set {
+    display: grid;
+    align-items: start;
+    gap: var(--space-3) var(--grid-gutter);
+    min-width: 0;
+  }
+  .rct__set > * {
+    min-width: 0;
+  }
+  .rct__field {
+    display: grid;
+    justify-items: start;
+    gap: 0.35rem;
+  }
+  .rct__field label {
+    font-size: var(--step--1);
+  }
+  .rct__records {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .rct__records,
+  .rct__wide {
+    grid-column: 1 / -1;
+  }
+  .rct__records .rct__fields {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+  }
+  .rct__rose {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0;
+  }
+  .rct__rose svg {
+    width: 100%;
+  }
+  .rct__rose circle {
+    fill: none;
+    stroke: var(--c-rule);
+  }
+  .rct__rose text {
+    fill: var(--c-fg-2);
+    font-size: 11px;
+    text-anchor: middle;
+    dominant-baseline: middle;
+  }
+  .rct__petal {
+    fill: var(--rc-3);
+  }
+  .rct__blow[data-off] {
+    display: none;
+  }
+  .rct__blow {
+    fill: none;
+    stroke: var(--c-signal-fill);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .rct__slider {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0 var(--space-2);
+  }
+  .rct__value {
+    justify-self: end;
+    text-align: right;
+    font-size: var(--step--1);
+    color: var(--c-fg-2);
+  }
+  .rct__slider input {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 2.75rem;
+    accent-color: var(--c-fg);
+  }
+  .rct__from {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .rct__from legend {
+    padding-bottom: var(--space-2);
+  }
+  .rct__compass {
+    display: grid;
+    grid-template-columns: repeat(3, 2.75rem);
+    grid-auto-rows: 2.75rem;
+    gap: 2px;
+  }
+  .rct__compass label {
+    display: grid;
+    position: relative;
+    place-items: center;
+    border: 1px solid var(--c-rule);
+    border-radius: var(--radius-1);
+    font-size: var(--step--1);
+    font-weight: 550;
+    cursor: pointer;
+  }
+  /* It lies over the letters, unseen, so that a click and the focus land on the control itself. */
+  .rct__compass input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .rct__compass label:hover {
+    border-color: var(--c-rule-strong);
+  }
+  .rct__compass label:has(:checked) {
+    border-color: var(--c-fg);
+    background: var(--c-fg);
+    color: var(--c-bg);
+  }
+  .rct__compass label:has(:focus-visible) {
+    outline: 2px solid var(--c-signal);
+    outline-offset: 2px;
+    z-index: 1;
+  }
+  .rct__compass svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: var(--c-signal-fill);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .rct__compass g[data-still] {
+    opacity: 0.25;
+  }
+  .rct__inline {
+    display: block;
+    font-size: var(--step--1);
+    color: var(--c-fg-2);
+  }
+  .rct__inline input {
+    width: 4.6rem;
+    min-height: 2.75rem;
+    margin-inline: 0.2rem;
+    padding-inline: 0.5rem;
+    border: 1px solid var(--c-rule-strong);
+    border-radius: var(--radius-1);
+    background: var(--c-surface);
+    color: var(--c-fg);
+    font-size: 1rem;
+  }
+
+  .rct__picture {
+    display: contents;
+  }
+  .rct__screen {
+    order: -2;
+    position: relative;
+    z-index: 2;
+    border: var(--hairline-strong);
+    background: var(--c-surface);
+  }
+  .rct__under {
+    order: -1;
+    margin-top: calc(-1 * var(--space-4));
+    border: var(--hairline-strong);
+    border-top: 0;
+    background: var(--c-surface);
+  }
+  .rct__stage {
+    position: relative;
+    height: min(24rem, 40vh, 84vw);
+    overflow: hidden;
+  }
+  .rct__stage :global(canvas) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  .rct__stage :global(.rct__hint) {
+    padding: var(--space-4);
+  }
+  .rct__run {
+    position: absolute;
+    inset: 0 0 auto;
+    display: grid;
+    pointer-events: none;
+  }
+  .rct__run p {
+    justify-self: start;
+    margin: var(--space-2);
+    padding: 0.3rem 0.6rem;
+    background: var(--c-bg);
+    font-size: var(--step--1);
+  }
+  .rct__run p:empty {
+    display: none;
+  }
+  .rct__run p[data-error] {
+    border-left: 3px solid var(--c-signal);
+  }
+  .rct__run progress {
+    order: -1;
+    width: 100%;
+    height: 3px;
+    border: 0;
+    appearance: none;
+    background: var(--c-rule);
+  }
+  .rct__run progress::-webkit-progress-bar {
+    background: var(--c-rule);
+  }
+  .rct__run progress::-webkit-progress-value {
+    background: var(--c-signal-fill);
+  }
+  .rct__run progress::-moz-progress-bar {
+    background: var(--c-signal-fill);
+  }
+  .rct__views {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
+    padding-inline: var(--space-2);
+  }
+  .rct__presets {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .rct :global(.rct__small) {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    padding: 0 0.7rem;
+    border: 0;
+    background: none;
+    font-size: var(--step--1);
+    font-weight: 550;
+  }
+  .rct .rct__stop {
+    justify-self: start;
+    margin-inline: var(--space-2);
+    background: var(--c-bg);
+    pointer-events: auto;
+  }
+  .rct :global(.rct__small:hover) {
+    color: var(--c-signal);
+  }
+  .rct__key,
+  .rct__key ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.1rem;
+    font-size: var(--step--1);
+    color: var(--c-fg-2);
+  }
+  .rct__key {
+    padding: var(--space-2) var(--space-3);
+    border-top: var(--hairline);
+  }
+  .rct__key li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .rct__swatch {
+    inline-size: 0.9rem;
+    block-size: 0.9rem;
+    background: var(--rc-dry);
+  }
+  .rct__swatch--1 {
+    background: var(--rc-1);
+  }
+  .rct__swatch--2 {
+    background: var(--rc-2);
+  }
+  .rct__swatch--3 {
+    background: var(--rc-3);
+  }
+  .rct__swatch--4 {
+    background: var(--rc-4);
+  }
+  .rct__swatch--pool {
+    background: var(--rc-pool);
+  }
+  .rct__swatch--mine {
+    background: var(--c-signal-fill);
+  }
+  .rct__look {
+    min-height: 3.4rem;
+    padding: var(--space-2) var(--space-3);
+    border-top: var(--hairline);
+    font-size: var(--step--1);
+    color: var(--c-fg-2);
+  }
+  .rct__look :global(.rct__look-name) {
+    font-weight: 600;
+    color: var(--c-fg);
+    overflow-wrap: anywhere;
+  }
+  .rct__note {
+    padding-left: var(--space-2);
+    border-left: 3px solid var(--c-signal-fill);
+  }
+  .rct__remarks {
+    display: grid;
+    margin-block: var(--space-2);
+  }
+  .rct__read {
+    max-width: 26rem;
+  }
+  .rct__ground {
+    margin-block: var(--space-2) var(--space-3);
+  }
+  .rct__ground input {
+    width: 6rem;
+  }
+
+  .rct__h {
+    font-size: var(--step-2);
+    margin-bottom: var(--space-2);
+  }
+  .rct__ends {
+    margin-top: var(--space-3);
+    border-top: var(--hairline);
+  }
+  .rct__ends > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 6.5rem;
+    align-items: baseline;
+    gap: 0.35rem var(--space-2);
+    padding-block: var(--space-2);
+    border-bottom: var(--hairline);
+  }
+  .rct__track {
+    grid-column: 1 / -1;
+    position: relative;
+    height: 0.6rem;
+  }
+  /* With fixes: where the bar was before, and the number beside it. */
+  .rct__mark,
+  .rct__was {
+    display: none;
+  }
+  .rct__ends[data-compare] .rct__track {
+    grid-column: 1 / 3;
+    align-self: center;
+  }
+  .rct__ends[data-compare] .rct__mark {
+    display: block;
+    position: absolute;
+    inset-block: -0.2rem;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--c-fg);
+  }
+  .rct__ends[data-compare] .rct__was {
+    display: block;
+    text-align: right;
+    font-size: var(--step--1);
+    font-variant-numeric: tabular-nums;
+    color: var(--c-fg-2);
+  }
+  .rct__bar {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: 0 var(--radius-2) var(--radius-2) 0;
+    background: var(--rc-3);
+  }
+  .rct__share,
+  .rct__amount {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .rct__share {
+    font-weight: 600;
+  }
+  .rct__amount {
+    font-size: var(--step--1);
+    color: var(--c-fg-2);
+  }
+  @media (forced-colors: active) {
+    .rct__swatch,
+    .rct__bar,
+    .rct__mark {
+      forced-color-adjust: none;
+    }
+    .rct__compass label:has(:checked) {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+
+  .rct__list {
+    margin-block: var(--space-3);
+    border-top: var(--hairline);
+  }
+  .rct__list :global(.rct__item) {
+    border-bottom: var(--hairline);
+  }
+  .rct__list :global(.rct__item-btn) {
+    display: grid;
+    grid-template-columns: 2.2rem minmax(0, 1fr) auto;
+    gap: 0.2rem var(--space-2);
+    width: 100%;
+    padding: var(--space-2) var(--space-1);
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+  .rct__list :global(.rct__item-btn:hover) {
+    background: var(--c-surface);
+  }
+  .rct__list :global(.rct__item-btn[aria-expanded='true']) {
+    background: var(--c-surface-2);
+  }
+  .rct__list :global(.rct__n) {
+    display: grid;
+    place-items: center;
+    inline-size: 1.7rem;
+    block-size: 1.7rem;
+    border: 1.5px solid var(--c-fg);
+    border-radius: 50%;
+    font-size: var(--step--2);
+    font-weight: 600;
+  }
+  .rct__list :global([aria-expanded='true'] .rct__n) {
+    border-color: var(--c-signal);
+    background: var(--c-signal);
+    color: var(--c-on-signal);
+  }
+  .rct__list :global(.rct__name) {
+    font-weight: 600;
+  }
+  .rct__list :global(.rct__figure) {
+    font-family: var(--font-mono);
+    font-size: var(--step--1);
+    text-align: right;
+  }
+  .rct__list :global(.rct__where) {
+    grid-column: 2 / -1;
+    font-size: var(--step--1);
+    line-height: 1.45;
+    color: var(--c-fg-2);
+    overflow-wrap: anywhere;
+  }
+  .rct__list :global(.rct__more) {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-1) var(--space-3) calc(2.2rem + var(--space-3));
+    background: var(--c-surface-2);
+    font-size: var(--step--1);
+  }
+  .rct__list :global(.rct__step) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-2);
+  }
+  .rct__list :global(.rct__step button) {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    border: 0;
+    background: none;
+    font-weight: 550;
+  }
+  .rct__list :global(.rct__step button:hover) {
+    color: var(--c-signal);
+  }
+  .rct__list :global(.pill) {
+    margin-left: 0.3rem;
+    font-weight: 450;
+  }
+  /* Choices in a row: what to try on a finding, and what else a fix could be. */
+  .rct__list :global(.rct__choice) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-1);
+  }
+  .rct__list :global(.rct__choice .label) {
+    margin-right: var(--space-1);
+  }
+  .rct__list :global(.rct__try) {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .rct__list :global(.rct__try .rct__choice) {
+    gap: var(--space-2);
+  }
+  .rct__list :global(.rct__try .label) {
+    flex-basis: 100%;
+  }
+  .rct__list :global(.rct__all) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.75rem;
+  }
+  .rct__list :global(.rct__all input) {
+    inline-size: 1.15rem;
+    block-size: 1.15rem;
+    accent-color: var(--c-fg);
+  }
+  .rct__list :global(.rct__fix) {
+    display: grid;
+    gap: var(--space-1);
+    padding-block: var(--space-3) var(--space-1);
+    border-bottom: var(--hairline);
+  }
+  .rct__list :global(.rct__fix .rct__name) {
+    font-size: var(--step-0);
+  }
+  .rct__list :global(.rct__fix .rct__choice) {
+    margin-left: -0.7rem;
+  }
+  .rct__list :global(.rct__fix .rct__choice .label) {
+    margin-left: 0.7rem;
+  }
+  .rct__exports {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .rct__fold {
+    border-top: var(--hairline);
+  }
+  .rct__fold summary {
+    min-height: 2.75rem;
+    padding-block: 0.6rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .rct__fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    gap: var(--space-3);
+    padding-block: var(--space-2) var(--space-3);
+  }
+  .rct__fields label {
+    display: grid;
+    align-content: end;
+    gap: 0.3rem;
+    font-size: var(--step--1);
+  }
+  .rct__fields :is(input, select),
+  .rct__field input {
+    width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding-inline: 0.6rem;
+    border: 1px solid var(--c-rule-strong);
+    border-radius: var(--radius-1);
+    background: var(--c-surface);
+    font-size: 1rem;
+  }
+  .rct__scroll {
+    max-height: 26rem;
+    overflow: auto;
+  }
+  .rct__scroll table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--step--1);
+    font-variant-numeric: tabular-nums;
+  }
+  .rct__scroll :global(:is(th, td)) {
+    padding: 0.45rem 0.5rem;
+    border-bottom: var(--hairline);
+    text-align: right;
+    font-weight: 400;
+  }
+  .rct__scroll :global(th:first-child) {
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .rct__scroll thead th {
+    position: sticky;
+    top: 0;
+    background: var(--c-bg);
+    color: var(--c-fg-3);
+  }
+  .rct__print-only {
+    display: none;
+  }
+
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .rct__set {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  /* Only where there is room for the list below it. Whatever gets the focus stays clear of the picture. */
+  @media screen and (max-width: 1023px) and (min-height: 44rem) {
+    .rct__screen {
+      position: sticky;
+      top: 4rem;
+    }
+    .rct__stage {
+      height: min(24rem, 36vh, 84vw);
+    }
+    .rct__panel :global(:is(a, button, input, select, summary, [tabindex], .rct__fix)) {
+      scroll-margin-top: min(24rem, 36vh, 84vw);
+    }
+  }
+  @media screen and (min-width: 1024px) {
+    .rct__main {
+      display: grid;
+      grid-template-columns: minmax(19rem, 25rem) minmax(0, 1fr);
+      align-items: start;
+      gap: var(--grid-gutter);
+    }
+    .rct__picture {
+      display: flex;
+      flex-direction: column;
+      height: 40rem;
+    }
+    .rct__screen,
+    .rct__under {
+      order: 0;
+      margin: 0;
+    }
+    .rct__screen {
+      flex: 1;
+      min-height: 0;
+    }
+    .rct__stage {
+      height: 100%;
+    }
+    .rct__look {
+      height: 7.25rem;
+      overflow-y: auto;
+    }
+  }
+  @media screen and (min-width: 1024px) and (min-height: 36rem) {
+    .rct__picture {
+      position: sticky;
+      top: 5rem;
+      height: clamp(30rem, 100dvh - 9rem, 54rem);
+    }
+  }
+  /* Without 3D: one sentence in place of the picture and its buttons. */
+  .rct[data-flat] .rct__under {
+    display: none;
+  }
+  .rct[data-flat] :is(.rct__picture, .rct__screen) {
+    position: relative;
+    top: auto;
+    height: auto;
+  }
+  .rct[data-flat] .rct__stage {
+    height: auto;
+  }
+  .rct[data-flat] .rct__run {
+    position: static;
+  }
+  @media print {
+    .rct__print-only {
+      display: block;
+    }
+    .rct__scroll {
+      max-height: none;
+      overflow: visible;
+    }
+    .rct__h,
+    .rct__total {
+      break-after: avoid;
+    }
+    .rct__ends > div,
+    .rct__list :global(:is(.rct__item, .rct__fix)) {
+      break-inside: avoid;
+    }
+    .rct__picture,
+    .rct__files,
+    .rct__private,
+    .rct__fold:not([open]) {
+      display: none;
+    }
+    .rct__bar {
+      print-color-adjust: exact;
+    }
+  }
+</style>
+
+<script>
+  import { mount } from '@/lib/rain-check/tool';
+  const root = document.querySelector<HTMLElement>('[data-rain-check]');
+  if (root) mount(root);
+</script>

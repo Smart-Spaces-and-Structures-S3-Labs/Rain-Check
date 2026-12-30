@@ -1,0 +1,41 @@
+{
+  "name": "rain-check",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Where does the rain go on a building or a bridge, and what stays wet?",
+  "homepage": "https://s3spatial.com",
+  "engines": {
+    "node": "^22.23.4 || ^24.16.0 || >=26.3.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "test": "node --test test/*.test.mjs",
+    "format": "prettier --write .",
+    "verify": "prettier --check . && astro check && npm test && astro build"
+  },
+  "dependencies": {
+    "astro": "^7.4.14",
+    "fzstd": "^0.1.1",
+    "laz-perf": "^0.0.7",
+    "three": "^0.188.0",
+    "web-ifc": "^0.0.81"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@types/three": "^0.188.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-astro": "^1.1.2",
+    "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "7.0.0",
+      "css-what": "8.1.0"
+    }
+  }
+}
